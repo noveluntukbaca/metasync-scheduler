@@ -1,0 +1,796 @@
+<!DOCTYPE html>
+<html lang="id" class="light">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>MetaSync — Auto Upload & Penjadwalan FB, IG, Threads</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: { sans: ['Inter', 'sans-serif'] },
+                    colors: {
+                        brand: { 50: '#eff6ff', 100: '#dbeafe', 500: '#3b82f6', 600: '#2563eb', 700: '#1d4ed8' }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body { font-family: 'Inter', sans-serif; }
+        /* Custom scrollbar */
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 9999px; }
+        ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+        .tab-active { background-color: #eff6ff; color: #1d4ed8; font-weight: 600; }
+        .fade-in { animation: fadeIn 0.2s ease-in-out; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-900 min-h-screen flex flex-col">
+
+    <!-- Toast Notification Container (No alert()) -->
+    <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 max-w-sm w-full px-4 pointer-events-none"></div>
+
+    <!-- Top Navigation Bar -->
+    <header class="bg-white border-b border-slate-200 sticky top-0 z-30">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
+            <!-- Brand -->
+            <div class="flex items-center gap-2.5">
+                <div class="w-9 h-9 rounded-xl bg-gradient-to-tr from-blue-600 via-indigo-600 to-pink-500 flex items-center justify-center text-white shadow-sm">
+                    <i data-lucide="calendar-clock" class="w-5 h-5"></i>
+                </div>
+                <div>
+                    <h1 class="text-lg font-bold tracking-tight leading-none text-slate-900">MetaSync</h1>
+                    <p class="text-[11px] text-slate-500 font-medium mt-0.5">FB • IG • Threads Scheduler</p>
+                </div>
+            </div>
+
+            <!-- Desktop Navigation -->
+            <nav class="hidden md:flex items-center gap-1 bg-slate-100 p-1 rounded-xl">
+                <button onclick="switchTab('composer')" id="nav-composer" class="nav-btn tab-active px-4 py-1.5 rounded-lg text-sm flex items-center gap-2 transition">
+                    <i data-lucide="pen-square" class="w-4 h-4"></i> Buat Post
+                </button>
+                <button onclick="switchTab('queue')" id="nav-queue" class="nav-btn text-slate-600 hover:text-slate-900 px-4 py-1.5 rounded-lg text-sm flex items-center gap-2 transition">
+                    <i data-lucide="list-checks" class="w-4 h-4"></i> Antrean Jadwal
+                    <span id="queue-badge" class="bg-blue-600 text-white text-[10px] font-bold px-1.5 py-0.5 rounded-full">0</span>
+                </button>
+                <button onclick="switchTab('settings')" id="nav-settings" class="nav-btn text-slate-600 hover:text-slate-900 px-4 py-1.5 rounded-lg text-sm flex items-center gap-2 transition">
+                    <i data-lucide="key-round" class="w-4 h-4"></i> Koneksi Meta API
+                </button>
+            </nav>
+
+            <!-- Status Pill -->
+            <div class="flex items-center gap-2">
+                <button onclick="switchTab('settings')" id="api-status-pill" class="flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium bg-amber-50 text-amber-700 border border-amber-200 hover:bg-amber-100 transition">
+                    <span class="w-2 h-2 rounded-full bg-amber-500 animate-pulse"></span>
+                    <span class="hidden sm:inline">Mode Simulasi</span>
+                    <span class="sm:hidden">Simulasi</span>
+                </button>
+            </div>
+        </div>
+
+        <!-- Mobile Bottom/Sub Navigation -->
+        <div class="md:hidden border-t border-slate-200 px-2 py-1.5 flex justify-around bg-white">
+            <button onclick="switchTab('composer')" id="mnav-composer" class="mnav-btn text-blue-600 font-semibold flex flex-col items-center gap-0.5 text-[11px] px-3 py-1 rounded-lg">
+                <i data-lucide="pen-square" class="w-4 h-4"></i> Buat Post
+            </button>
+            <button onclick="switchTab('queue')" id="mnav-queue" class="mnav-btn text-slate-500 flex flex-col items-center gap-0.5 text-[11px] px-3 py-1 rounded-lg relative">
+                <i data-lucide="list-checks" class="w-4 h-4"></i> Jadwal
+                <span id="mqueue-badge" class="absolute top-0 right-1 bg-blue-600 text-white text-[9px] font-bold px-1 rounded-full">0</span>
+            </button>
+            <button onclick="switchTab('settings')" id="mnav-settings" class="mnav-btn text-slate-500 flex flex-col items-center gap-0.5 text-[11px] px-3 py-1 rounded-lg">
+                <i data-lucide="key-round" class="w-4 h-4"></i> Meta API
+            </button>
+        </div>
+    </header>
+
+    <!-- Main Content Area -->
+    <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6">
+
+        <!-- ==================== TAB 1: COMPOSER ==================== -->
+        <section id="tab-composer" class="fade-in">
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+
+                <!-- Left Column: Editor Form (7 cols) -->
+                <div class="lg:col-span-7 bg-white rounded-2xl border border-slate-200 shadow-sm p-5 sm:p-6 space-y-6">
+                    <div>
+                        <h2 class="text-lg font-bold text-slate-900">Buat & Jadwalkan Konten</h2>
+                        <p class="text-sm text-slate-500">Satu kali input untuk tayang otomatis ke Facebook Page, Instagram, dan Threads.</p>
+                    </div>
+
+                    <!-- Platform Selector -->
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 uppercase tracking-wider mb-2.5">Pilih Platform Tujuan</label>
+                        <div class="grid grid-cols-3 gap-3">
+                            <!-- Facebook Toggle -->
+                            <label class="cursor-pointer select-none">
+                                <input type="checkbox" id="plat-fb" checked onchange="updatePreview()" class="peer sr-only">
+                                <div class="p-3 rounded-xl border-2 border-slate-200 peer-checked:border-blue-600 peer-checked:bg-blue-50/60 transition flex flex-col sm:flex-row items-center justify-center gap-2 text-slate-600 peer-checked:text-blue-700">
+                                    <div class="w-7 h-7 rounded-full bg-blue-600 text-white flex items-center justify-center text-xs font-bold shrink-0">f</div>
+                                    <span class="text-xs sm:text-sm font-semibold">Facebook</span>
+                                </div>
+                            </label>
+                            <!-- Instagram Toggle -->
+                            <label class="cursor-pointer select-none">
+                                <input type="checkbox" id="plat-ig" checked onchange="updatePreview()" class="peer sr-only">
+                                <div class="p-3 rounded-xl border-2 border-slate-200 peer-checked:border-pink-600 peer-checked:bg-pink-50/60 transition flex flex-col sm:flex-row items-center justify-center gap-2 text-slate-600 peer-checked:text-pink-700">
+                                    <div class="w-7 h-7 rounded-full bg-gradient-to-tr from-yellow-400 via-pink-500 to-purple-600 text-white flex items-center justify-center shrink-0">
+                                        <i data-lucide="instagram" class="w-4 h-4"></i>
+                                    </div>
+                                    <span class="text-xs sm:text-sm font-semibold">Instagram</span>
+                                </div>
+                            </label>
+                            <!-- Threads Toggle -->
+                            <label class="cursor-pointer select-none">
+                                <input type="checkbox" id="plat-threads" checked onchange="updatePreview()" class="peer sr-only">
+                                <div class="p-3 rounded-xl border-2 border-slate-200 peer-checked:border-slate-900 peer-checked:bg-slate-100 transition flex flex-col sm:flex-row items-center justify-center gap-2 text-slate-600 peer-checked:text-slate-900">
+                                    <div class="w-7 h-7 rounded-full bg-slate-900 text-white flex items-center justify-center text-sm font-bold shrink-0">@</div>
+                                    <span class="text-xs sm:text-sm font-semibold">Threads</span>
+                                </div>
+                            </label>
+                        </div>
+                    </div>
+
+                    <!-- Caption Editor -->
+                    <div>
+                        <div class="flex items-center justify-between mb-1.5">
+                            <label for="post-caption" class="text-xs font-semibold text-slate-600 uppercase tracking-wider">Caption Utama</label>
+                            <div class="flex items-center gap-2">
+                                <span id="threads-char-warning" class="hidden text-[11px] font-medium text-amber-600 flex items-center gap-1">
+                                    <i data-lucide="alert-triangle" class="w-3.5 h-3.5"></i> Melebihi 500 karakter (Threads)
+                                </span>
+                                <span id="char-count" class="text-xs font-medium text-slate-500">0 / 500</span>
+                            </div>
+                        </div>
+                        <textarea id="post-caption" rows="4" oninput="updatePreview()" placeholder="Tulis caption menarik di sini... Bisa pakai hashtag dan emoji ✨" class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition resize-y"></textarea>
+                    </div>
+
+                    <!-- Media Input (Public URL recommended for Meta API) -->
+                    <div class="space-y-2.5">
+                        <div class="flex items-center justify-between">
+                            <label for="media-url" class="text-xs font-semibold text-slate-600 uppercase tracking-wider">Media (URL Publik Gambar/Video)</label>
+                            <span class="text-[11px] text-slate-400">Wajib URL https:// untuk Meta API</span>
+                        </div>
+                        <div class="flex gap-2">
+                            <input type="url" id="media-url" oninput="updatePreview()" placeholder="https://contoh.com/gambar-produk.jpg" class="flex-1 rounded-xl border border-slate-300 px-3.5 py-2 text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition">
+                            <button type="button" onclick="useSampleImage()" class="px-3 py-2 rounded-xl border border-slate-300 text-xs font-medium text-slate-700 hover:bg-slate-50 transition whitespace-nowrap">
+                                Contoh Gambar
+                            </button>
+                        </div>
+                        <p class="text-[11px] text-slate-500 flex items-center gap-1.5">
+                            <i data-lucide="info" class="w-3.5 h-3.5 text-blue-500 shrink-0"></i>
+                            Tips: Anda juga bisa memilih file lokal untuk sekadar pratinjau di layar sebelah.
+                            <label class="text-blue-600 hover:underline cursor-pointer font-medium">
+                                Pilih File Lokal
+                                <input type="file" id="local-file" accept="image/*" class="hidden" onchange="handleLocalFile(event)">
+                            </label>
+                        </p>
+                    </div>
+
+                    <!-- Schedule Options -->
+                    <div class="pt-2 border-t border-slate-100">
+                        <label class="block text-xs font-semibold text-slate-600 uppercase tracking-wider mb-2.5">Waktu Tayang</label>
+                        <div class="grid grid-cols-2 gap-3 mb-3">
+                            <label class="cursor-pointer">
+                                <input type="radio" name="schedule-mode" value="later" checked onchange="toggleScheduleInput()" class="peer sr-only">
+                                <div class="p-2.5 rounded-xl border border-slate-200 peer-checked:border-blue-600 peer-checked:bg-blue-50 text-center text-sm font-medium text-slate-600 peer-checked:text-blue-700 transition flex items-center justify-center gap-2">
+                                    <i data-lucide="clock" class="w-4 h-4"></i> Jadwalkan
+                                </div>
+                            </label>
+                            <label class="cursor-pointer">
+                                <input type="radio" name="schedule-mode" value="now" onchange="toggleScheduleInput()" class="peer sr-only">
+                                <div class="p-2.5 rounded-xl border border-slate-200 peer-checked:border-emerald-600 peer-checked:bg-emerald-50 text-center text-sm font-medium text-slate-600 peer-checked:text-emerald-700 transition flex items-center justify-center gap-2">
+                                    <i data-lucide="send" class="w-4 h-4"></i> Upload Sekarang
+                                </div>
+                            </label>
+                        </div>
+
+                        <div id="datetime-wrapper" class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <div>
+                                <label class="block text-[11px] font-medium text-slate-500 mb-1">Tanggal</label>
+                                <input type="date" id="schedule-date" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:ring-2 focus:ring-blue-500 outline-none">
+                            </div>
+                            <div>
+                                <label class="block text-[11px] font-medium text-slate-500 mb-1">Jam (WIB)</label>
+                                <input type="time" id="schedule-time" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:ring-2 focus:ring-blue-500 outline-none">
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Submit Button -->
+                    <div class="pt-2">
+                        <button onclick="handleSubmitPost()" id="submit-btn" class="w-full py-3 px-4 rounded-xl bg-blue-600 hover:bg-blue-700 active:scale-[0.99] text-white font-semibold text-sm shadow-sm transition flex items-center justify-center gap-2">
+                            <i data-lucide="calendar-plus" class="w-4 h-4"></i>
+                            <span>Masukkan ke Antrean Jadwal</span>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Right Column: Live Preview (5 cols) -->
+                <div class="lg:col-span-5 space-y-4">
+                    <div class="flex items-center justify-between">
+                        <h3 class="text-xs font-semibold text-slate-500 uppercase tracking-wider">Pratinjau Langsung</h3>
+                        <!-- Preview Switcher -->
+                        <div class="flex bg-white border border-slate-200 rounded-lg p-0.5 text-xs">
+                            <button onclick="setPreviewMode('ig')" id="prev-btn-ig" class="px-2.5 py-1 rounded-md font-medium bg-slate-900 text-white transition">IG</button>
+                            <button onclick="setPreviewMode('fb')" id="prev-btn-fb" class="px-2.5 py-1 rounded-md font-medium text-slate-600 hover:text-slate-900 transition">FB</button>
+                            <button onclick="setPreviewMode('threads')" id="prev-btn-threads" class="px-2.5 py-1 rounded-md font-medium text-slate-600 hover:text-slate-900 transition">Threads</button>
+                        </div>
+                    </div>
+
+                    <!-- Preview Card Container -->
+                    <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden max-w-md mx-auto">
+                        <!-- Header -->
+                        <div class="p-3.5 flex items-center justify-between border-b border-slate-100">
+                            <div class="flex items-center gap-2.5">
+                                <div id="prev-avatar" class="w-9 h-9 rounded-full bg-gradient-to-tr from-blue-600 to-indigo-500 text-white flex items-center justify-center font-bold text-xs">MS</div>
+                                <div>
+                                    <p id="prev-username" class="text-sm font-bold text-slate-900 leading-tight">akun_bisnis_anda</p>
+                                    <p id="prev-sub" class="text-[11px] text-slate-400 leading-tight">Instagram Business</p>
+                                </div>
+                            </div>
+                            <i data-lucide="more-horizontal" class="w-4 h-4 text-slate-400"></i>
+                        </div>
+
+                        <!-- Media Preview -->
+                        <div id="prev-media-box" class="bg-slate-100 aspect-square w-full flex items-center justify-center overflow-hidden relative">
+                            <img id="prev-img" src="" alt="Preview" class="hidden w-full h-full object-cover" onerror="handleImgError()">
+                            <div id="prev-placeholder" class="text-center p-6 text-slate-400">
+                                <i data-lucide="image" class="w-10 h-10 mx-auto mb-2 opacity-50"></i>
+                                <p class="text-xs">Belum ada gambar dipilih.<br>Masukkan URL publik atau pilih contoh.</p>
+                            </div>
+                        </div>
+
+                        <!-- Footer Actions & Caption -->
+                        <div class="p-4 space-y-2.5">
+                            <div class="flex items-center justify-between text-slate-700">
+                                <div class="flex items-center gap-4">
+                                    <i data-lucide="heart" class="w-5 h-5"></i>
+                                    <i data-lucide="message-circle" class="w-5 h-5"></i>
+                                    <i data-lucide="send" class="w-5 h-5"></i>
+                                </div>
+                                <i data-lucide="bookmark" class="w-5 h-5"></i>
+                            </div>
+                            <div class="text-sm text-slate-800 whitespace-pre-wrap break-words leading-relaxed">
+                                <span id="prev-caption-user" class="font-semibold mr-1">akun_bisnis_anda</span><span id="prev-caption-text" class="text-slate-600 italic">Caption Anda akan muncul di sini...</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Quick Info Note -->
+                    <div class="bg-blue-50/80 border border-blue-100 rounded-xl p-3.5 text-xs text-blue-800 space-y-1">
+                        <p class="font-semibold flex items-center gap-1.5"><i data-lucide="sparkles" class="w-3.5 h-3.5"></i> Info Penting Threads & IG</p>
+                        <p class="text-blue-700/90 leading-relaxed">Saat mempublikasikan langsung dari browser tanpa server backend, browser bisa memblokir permintaan karena aturan CORS atau keamanan token. Untuk produksi 24/7, hubungkan form ini ke server Node.js/Supabase Anda.</p>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ==================== TAB 2: QUEUE & SCHEDULE ==================== -->
+        <section id="tab-queue" class="hidden fade-in space-y-5">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                    <h2 class="text-lg font-bold text-slate-900">Antrean & Riwayat Jadwal</h2>
+                    <p class="text-sm text-slate-500">Pantau konten yang sedang menunggu waktu tayang atau sudah dipublikasikan.</p>
+                </div>
+                <div class="flex items-center gap-2">
+                    <select id="filter-status" onchange="renderQueue()" class="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-700 outline-none">
+                        <option value="all">Semua Status</option>
+                        <option value="scheduled">Menunggu Jadwal</option>
+                        <option value="published">Sudah Tayang</option>
+                        <option value="failed">Gagal</option>
+                    </select>
+                    <button onclick="switchTab('composer')" class="px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold flex items-center gap-1.5 transition">
+                        <i data-lucide="plus" class="w-4 h-4"></i> Buat Baru
+                    </button>
+                </div>
+            </div>
+
+            <!-- Queue List Container -->
+            <div id="queue-list" class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <!-- Populated by JS -->
+            </div>
+        </section>
+
+        <!-- ==================== TAB 3: META API SETTINGS ==================== -->
+        <section id="tab-settings" class="hidden fade-in max-w-3xl mx-auto space-y-5">
+            <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 space-y-6">
+                <div class="flex items-start justify-between gap-4 border-b border-slate-100 pb-4">
+                    <div>
+                        <h2 class="text-lg font-bold text-slate-900">Koneksi Meta for Developers</h2>
+                        <p class="text-sm text-slate-500">Masukkan ID akun dan Access Token dari dashboard Meta App Anda.</p>
+                    </div>
+                    <span class="px-2.5 py-1 rounded-full bg-slate-100 text-slate-600 text-[11px] font-semibold">Graph API v21.0</span>
+                </div>
+
+                <!-- Facebook Page Credentials -->
+                <div class="space-y-3 p-4 rounded-xl bg-blue-50/40 border border-blue-100">
+                    <div class="flex items-center gap-2 font-semibold text-sm text-blue-900">
+                        <div class="w-6 h-6 rounded-full bg-blue-600 text-white flex items-center justify-center text-xs font-bold">f</div>
+                        Facebook Page
+                    </div>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                            <label class="block text-xs font-medium text-slate-600 mb-1">Facebook Page ID</label>
+                            <input type="text" id="cfg-fb-id" placeholder="Contoh: 102938475610293" class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs outline-none focus:ring-2 focus:ring-blue-500">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-medium text-slate-600 mb-1">Page Access Token</label>
+                            <input type="password" id="cfg-fb-token" placeholder="EAAGm0PX4ZCps..." class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs outline-none focus:ring-2 focus:ring-blue-500">
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Instagram Credentials -->
+                <div class="space-y-3 p-4 rounded-xl bg-pink-50/40 border border-pink-100">
+                    <div class="flex items-center gap-2 font-semibold text-sm text-pink-900">
+                        <div class="w-6 h-6 rounded-full bg-gradient-to-tr from-yellow-400 via-pink-500 to-purple-600 text-white flex items-center justify-center">
+                            <i data-lucide="instagram" class="w-3.5 h-3.5"></i>
+                        </div>
+                        Instagram Business / Creator
+                    </div>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                            <label class="block text-xs font-medium text-slate-600 mb-1">IG User ID (Business ID)</label>
+                            <input type="text" id="cfg-ig-id" placeholder="Contoh: 17841400123456789" class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs outline-none focus:ring-2 focus:ring-pink-500">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-medium text-slate-600 mb-1">Instagram / User Access Token</label>
+                            <input type="password" id="cfg-ig-token" placeholder="Sama dengan Page/User Token" class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs outline-none focus:ring-2 focus:ring-pink-500">
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Threads Credentials -->
+                <div class="space-y-3 p-4 rounded-xl bg-slate-50 border border-slate-200">
+                    <div class="flex items-center gap-2 font-semibold text-sm text-slate-900">
+                        <div class="w-6 h-6 rounded-full bg-slate-900 text-white flex items-center justify-center text-xs font-bold">@</div>
+                        Threads API
+                    </div>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                            <label class="block text-xs font-medium text-slate-600 mb-1">Threads User ID</label>
+                            <input type="text" id="cfg-threads-id" placeholder="Contoh: 26390123456789" class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs outline-none focus:ring-2 focus:ring-slate-500">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-medium text-slate-600 mb-1">Threads Access Token</label>
+                            <input type="password" id="cfg-threads-token" placeholder="THQWJ..." class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs outline-none focus:ring-2 focus:ring-slate-500">
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Actions -->
+                <div class="flex flex-col sm:flex-row items-center justify-between gap-3 pt-2">
+                    <label class="flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
+                        <input type="checkbox" id="cfg-live-mode" class="rounded border-slate-300 text-blue-600 focus:ring-blue-500">
+                        <span>Aktifkan Mode <strong>Live API</strong> (kirim langsung ke Meta Graph API saat klik "Upload Sekarang")</span>
+                    </label>
+                    <button onclick="saveApiConfig()" class="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold transition flex items-center justify-center gap-2">
+                        <i data-lucide="save" class="w-4 h-4"></i> Simpan Pengaturan
+                    </button>
+                </div>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- Application Logic -->
+    <script>
+        // In-memory state (defaulting to single-session demo data)
+        let currentPreview = 'ig';
+        let localImageObjectUrl = null;
+        let apiConfig = {
+            fbId: '', fbToken: '',
+            igId: '', igToken: '',
+            threadsId: '', threadsToken: '',
+            liveMode: false
+        };
+
+        // Initial sample queue items
+        let scheduledPosts = [
+            {
+                id: 'post-1',
+                caption: 'Promo akhir tahun sudah dimulai! Cek rekomendasi outfit minimalis terbaik hari ini. #fashion #promo',
+                mediaUrl: 'https://placehold.co/600x600/e2e8f0/475569?text=Promo+Akhir+Tahun',
+                platforms: ['fb', 'ig', 'threads'],
+                scheduledAt: new Date(Date.now() + 3600 * 1000 * 3).toISOString(), // 3 hours later
+                status: 'scheduled',
+                log: 'Menunggu jadwal tayang'
+            },
+            {
+                id: 'post-2',
+                caption: 'Tips produktif di pagi hari: mulai dengan membuat daftar 3 prioritas utama sebelum membuka media sosial.',
+                mediaUrl: '',
+                platforms: ['fb', 'threads'],
+                scheduledAt: new Date(Date.now() - 3600 * 1000 * 5).toISOString(), // 5 hours ago
+                status: 'published',
+                log: 'Berhasil tayang (Simulasi)'
+            }
+        ];
+
+        // Initialize on load
+        window.onload = function() {
+            lucide.createIcons();
+            // Set default date & time (1 hour from now)
+            const now = new Date(Date.now() + 3600 * 1000);
+            document.getElementById('schedule-date').value = now.toISOString().split('T')[0];
+            document.getElementById('schedule-time').value = now.toTimeString().slice(0, 5);
+            updatePreview();
+            renderQueue();
+            updateBadges();
+        };
+
+        // Navigation Switcher
+        function switchTab(tab) {
+            ['composer', 'queue', 'settings'].forEach(t => {
+                document.getElementById(`tab-${t}`).classList.add('hidden');
+                const navBtn = document.getElementById(`nav-${t}`);
+                if (navBtn) navBtn.classList.remove('tab-active');
+                const mnavBtn = document.getElementById(`mnav-${t}`);
+                if (mnavBtn) {
+                    mnavBtn.classList.remove('text-blue-600', 'font-semibold');
+                    mnavBtn.classList.add('text-slate-500');
+                }
+            });
+
+            document.getElementById(`tab-${tab}`).classList.remove('hidden');
+            const activeNav = document.getElementById(`nav-${tab}`);
+            if (activeNav) activeNav.classList.add('tab-active');
+            const activeMnav = document.getElementById(`mnav-${tab}`);
+            if (activeMnav) {
+                activeMnav.classList.remove('text-slate-500');
+                activeMnav.classList.add('text-blue-600', 'font-semibold');
+            }
+
+            if (tab === 'queue') renderQueue();
+            lucide.createIcons();
+        }
+
+        // Toast Notification (Replaces alert())
+        function showToast(message, type = 'info') {
+            const container = document.getElementById('toast-container');
+            const toast = document.createElement('div');
+            const colors = {
+                success: 'bg-emerald-600 text-white',
+                error: 'bg-rose-600 text-white',
+                warning: 'bg-amber-500 text-white',
+                info: 'bg-slate-900 text-white'
+            };
+            toast.className = `${colors[type] || colors.info} px-4 py-3 rounded-xl shadow-lg text-xs font-medium flex items-center justify-between gap-3 pointer-events-auto fade-in`;
+            toast.innerHTML = `<span>${message}</span><button onclick="this.parentElement.remove()" class="opacity-80 hover:opacity-100 font-bold">✕</button>`;
+            container.appendChild(toast);
+            setTimeout(() => { if (toast.parentElement) toast.remove(); }, 4000);
+        }
+
+        // Preview Mode Switcher
+        function setPreviewMode(mode) {
+            currentPreview = mode;
+            ['ig', 'fb', 'threads'].forEach(m => {
+                const btn = document.getElementById(`prev-btn-${m}`);
+                if (m === mode) {
+                    btn.className = 'px-2.5 py-1 rounded-md font-medium bg-slate-900 text-white transition';
+                } else {
+                    btn.className = 'px-2.5 py-1 rounded-md font-medium text-slate-600 hover:text-slate-900 transition';
+                }
+            });
+            updatePreview();
+        }
+
+        function useSampleImage() {
+            localImageObjectUrl = null;
+            document.getElementById('media-url').value = 'https://placehold.co/600x600/3b82f6/ffffff?text=Konten+Baru+MetaSync';
+            updatePreview();
+            showToast('Gambar contoh berhasil dimuat', 'info');
+        }
+
+        function handleLocalFile(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+            localImageObjectUrl = URL.createObjectURL(file);
+            updatePreview();
+            showToast('Pratinjau lokal dimuat (untuk API tetap butuh URL publik)', 'warning');
+        }
+
+        function handleImgError() {
+            document.getElementById('prev-img').classList.add('hidden');
+            document.getElementById('prev-placeholder').classList.remove('hidden');
+        }
+
+        // Update Live Preview Card
+        function updatePreview() {
+            const caption = document.getElementById('post-caption').value;
+            const mediaUrl = localImageObjectUrl || document.getElementById('media-url').value.trim();
+            const isThreadsChecked = document.getElementById('plat-threads').checked;
+
+            // Character Counter & Threads Warning
+            const countEl = document.getElementById('char-count');
+            const warnEl = document.getElementById('threads-char-warning');
+            countEl.textContent = `${caption.length} / 500`;
+            if (isThreadsChecked && caption.length > 500) {
+                countEl.classList.add('text-amber-600', 'font-bold');
+                warnEl.classList.remove('hidden');
+            } else {
+                countEl.classList.remove('text-amber-600', 'font-bold');
+                warnEl.classList.add('hidden');
+            }
+
+            // Caption Text
+            const prevCap = document.getElementById('prev-caption-text');
+            if (caption.trim()) {
+                prevCap.textContent = caption;
+                prevCap.classList.remove('italic', 'text-slate-600');
+                prevCap.classList.add('text-slate-900');
+            } else {
+                prevCap.textContent = 'Caption Anda akan muncul di sini...';
+                prevCap.classList.add('italic', 'text-slate-600');
+                prevCap.classList.remove('text-slate-900');
+            }
+
+            // Image Preview
+            const imgEl = document.getElementById('prev-img');
+            const placeholderEl = document.getElementById('prev-placeholder');
+            if (mediaUrl) {
+                imgEl.src = mediaUrl;
+                imgEl.classList.remove('hidden');
+                placeholderEl.classList.add('hidden');
+            } else {
+                imgEl.classList.add('hidden');
+                placeholderEl.classList.remove('hidden');
+            }
+
+            // Platform Branding in Preview
+            const subEl = document.getElementById('prev-sub');
+            const avatarEl = document.getElementById('prev-avatar');
+            if (currentPreview === 'ig') {
+                subEl.textContent = 'Instagram Business';
+                avatarEl.className = 'w-9 h-9 rounded-full bg-gradient-to-tr from-yellow-400 via-pink-500 to-purple-600 text-white flex items-center justify-center font-bold text-xs';
+                avatarEl.textContent = 'IG';
+            } else if (currentPreview === 'fb') {
+                subEl.textContent = 'Facebook Page • Baru saja';
+                avatarEl.className = 'w-9 h-9 rounded-full bg-blue-600 text-white flex items-center justify-center font-bold text-sm';
+                avatarEl.textContent = 'f';
+            } else {
+                subEl.textContent = 'Threads • @akun_bisnis_anda';
+                avatarEl.className = 'w-9 h-9 rounded-full bg-slate-900 text-white flex items-center justify-center font-bold text-sm';
+                avatarEl.textContent = '@';
+            }
+        }
+
+        function toggleScheduleInput() {
+            const mode = document.querySelector('input[name="schedule-mode"]:checked').value;
+            const wrapper = document.getElementById('datetime-wrapper');
+            const btn = document.getElementById('submit-btn');
+            if (mode === 'now') {
+                wrapper.classList.add('opacity-40', 'pointer-events-none');
+                btn.className = 'w-full py-3 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 active:scale-[0.99] text-white font-semibold text-sm shadow-sm transition flex items-center justify-center gap-2';
+                btn.innerHTML = '<i data-lucide="send" class="w-4 h-4"></i><span>Publish Sekarang</span>';
+            } else {
+                wrapper.classList.remove('opacity-40', 'pointer-events-none');
+                btn.className = 'w-full py-3 px-4 rounded-xl bg-blue-600 hover:bg-blue-700 active:scale-[0.99] text-white font-semibold text-sm shadow-sm transition flex items-center justify-center gap-2';
+                btn.innerHTML = '<i data-lucide="calendar-plus" class="w-4 h-4"></i><span>Masukkan ke Antrean Jadwal</span>';
+            }
+            lucide.createIcons();
+        }
+
+        // Submit / Schedule Post Handler
+        async function handleSubmitPost() {
+            const platforms = [];
+            if (document.getElementById('plat-fb').checked) platforms.push('fb');
+            if (document.getElementById('plat-ig').checked) platforms.push('ig');
+            if (document.getElementById('plat-threads').checked) platforms.push('threads');
+
+            if (platforms.length === 0) {
+                showToast('Pilih minimal 1 platform tujuan (FB, IG, atau Threads)', 'error');
+                return;
+            }
+
+            const caption = document.getElementById('post-caption').value.trim();
+            const mediaUrl = document.getElementById('media-url').value.trim();
+            const mode = document.querySelector('input[name="schedule-mode"]:checked').value;
+
+            if (!caption && !mediaUrl) {
+                showToast('Isi caption atau masukkan URL gambar terlebih dahulu', 'error');
+                return;
+            }
+
+            if (platforms.includes('ig') && !mediaUrl) {
+                showToast('Instagram mewajibkan adanya URL media gambar/video publik', 'warning');
+            }
+
+            if (platforms.includes('threads') && caption.length > 500) {
+                showToast('Caption terlalu panjang untuk Threads (maks. 500 karakter)', 'error');
+                return;
+            }
+
+            let scheduledAt = new Date().toISOString();
+            if (mode === 'later') {
+                const dateVal = document.getElementById('schedule-date').value;
+                const timeVal = document.getElementById('schedule-time').value;
+                if (!dateVal || !timeVal) {
+                    showToast('Pilih tanggal dan jam tayang terlebih dahulu', 'error');
+                    return;
+                }
+                scheduledAt = new Date(`${dateVal}T${timeVal}`).toISOString();
+            }
+
+            const newPost = {
+                id: 'post-' + Date.now(),
+                caption: caption || '(Tanpa caption)',
+                mediaUrl: mediaUrl,
+                platforms: platforms,
+                scheduledAt: scheduledAt,
+                status: mode === 'now' ? 'published' : 'scheduled',
+                log: mode === 'now' ? 'Berhasil tayang (Simulasi)' : 'Menunggu jadwal tayang'
+            };
+
+            // If Live API mode is enabled and user chose "now"
+            if (mode === 'now' && apiConfig.liveMode) {
+                const results = await publishToMetaAPI(newPost);
+                newPost.status = results.allOk ? 'published' : 'failed';
+                newPost.log = results.summary;
+            }
+
+            scheduledPosts.unshift(newPost);
+            updateBadges();
+
+            // Reset Form
+            document.getElementById('post-caption').value = '';
+            document.getElementById('media-url').value = '';
+            localImageObjectUrl = null;
+            updatePreview();
+
+            if (mode === 'now') {
+                showToast(newPost.status === 'published' ? 'Postingan berhasil diproses!' : 'Sebagian/semua API gagal. Cek log di Antrean.', newPost.status === 'published' ? 'success' : 'error');
+            } else {
+                showToast('Konten berhasil masuk ke antrean jadwal!', 'success');
+            }
+            switchTab('queue');
+        }
+
+        // Direct Meta Graph API Attempt (for testing in browser)
+        async function publishToMetaAPI(post) {
+            let logs = [];
+            let allOk = true;
+
+            if (post.platforms.includes('fb')) {
+                if (!apiConfig.fbId || !apiConfig.fbToken) {
+                    logs.push('FB: Token/ID kosong');
+                    allOk = false;
+                } else {
+                    try {
+                        const endpoint = post.mediaUrl
+                            ? `https://graph.facebook.com/v21.0/${apiConfig.fbId}/photos`
+                            : `https://graph.facebook.com/v21.0/${apiConfig.fbId}/feed`;
+                        const params = new URLSearchParams({ access_token: apiConfig.fbToken });
+                        if (post.mediaUrl) { params.append('url', post.mediaUrl); params.append('caption', post.caption); }
+                        else { params.append('message', post.caption); }
+
+                        const res = await fetch(endpoint, { method: 'POST', body: params });
+                        const data = await res.json();
+                        if (data.error) { logs.push(`FB Error: ${data.error.message}`); allOk = false; }
+                        else { logs.push(`FB OK (${data.id})`); }
+                    } catch (e) {
+                        logs.push('FB: Gagal terhubung (CORS/Jaringan)');
+                        allOk = false;
+                    }
+                }
+            }
+
+            if (post.platforms.includes('ig')) {
+                logs.push('IG: Gunakan backend/worker untuk 2-step publish');
+            }
+            if (post.platforms.includes('threads')) {
+                logs.push('Threads: Gunakan backend/worker untuk 2-step publish');
+            }
+
+            return { allOk, summary: logs.join(' | ') || 'Selesai' };
+        }
+
+        // Render Queue Cards
+        function renderQueue() {
+            const container = document.getElementById('queue-list');
+            const filter = document.getElementById('filter-status').value;
+            const filtered = scheduledPosts.filter(p => filter === 'all' || p.status === filter);
+
+            if (filtered.length === 0) {
+                container.innerHTML = `
+                    <div class="col-span-full bg-white rounded-2xl border border-dashed border-slate-300 p-10 text-center">
+                        <i data-lucide="calendar-x" class="w-10 h-10 text-slate-300 mx-auto mb-2"></i>
+                        <p class="text-sm font-medium text-slate-600">Tidak ada konten pada filter ini.</p>
+                    </div>`;
+                lucide.createIcons();
+                return;
+            }
+
+            container.innerHTML = filtered.map(post => {
+                const dt = new Date(post.scheduledAt);
+                const formattedDate = dt.toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' });
+                const formattedTime = dt.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+
+                const statusBadge = {
+                    scheduled: '<span class="px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200 text-[11px] font-semibold">Terjadwal</span>',
+                    published: '<span class="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[11px] font-semibold">Tayang</span>',
+                    failed: '<span class="px-2 py-0.5 rounded-full bg-rose-50 text-rose-700 border border-rose-200 text-[11px] font-semibold">Gagal</span>'
+                }[post.status];
+
+                const platIcons = post.platforms.map(pl => {
+                    if (pl === 'fb') return '<span class="w-5 h-5 rounded-full bg-blue-600 text-white text-[10px] font-bold flex items-center justify-center" title="Facebook">f</span>';
+                    if (pl === 'ig') return '<span class="w-5 h-5 rounded-full bg-gradient-to-tr from-yellow-400 via-pink-500 to-purple-600 text-white text-[9px] font-bold flex items-center justify-center" title="Instagram">IG</span>';
+                    return '<span class="w-5 h-5 rounded-full bg-slate-900 text-white text-[10px] font-bold flex items-center justify-center" title="Threads">@</span>';
+                }).join('');
+
+                return `
+                <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm flex gap-3.5 items-start hover:border-slate-300 transition">
+                    <div class="w-16 h-16 rounded-xl bg-slate-100 shrink-0 overflow-hidden flex items-center justify-center border border-slate-200">
+                        ${post.mediaUrl
+                            ? `<img src="${post.mediaUrl}" class="w-full h-full object-cover" onerror="this.src='https://placehold.co/100x100/e2e8f0/64748b?text=IMG'">`
+                            : `<i data-lucide="file-text" class="w-6 h-6 text-slate-400"></i>`
+                        }
+                    </div>
+                    <div class="flex-1 min-w-0 space-y-2">
+                        <div class="flex items-center justify-between gap-2">
+                            <div class="flex items-center gap-1.5">${platIcons}</div>
+                            ${statusBadge}
+                        </div>
+                        <p class="text-xs text-slate-800 line-clamp-2 leading-relaxed">${post.caption}</p>
+                        <div class="flex items-center justify-between pt-1 border-t border-slate-100 text-[11px] text-slate-500">
+                            <span class="flex items-center gap-1"><i data-lucide="clock" class="w-3 h-3"></i> ${formattedDate}, ${formattedTime}</span>
+                            <button onclick="deletePost('${post.id}')" class="text-rose-600 hover:underline font-medium">Hapus</button>
+                        </div>
+                        <p class="text-[10px] text-slate-400 truncate">${post.log || ''}</p>
+                    </div>
+                </div>`;
+            }).join('');
+
+            lucide.createIcons();
+        }
+
+        function deletePost(id) {
+            scheduledPosts = scheduledPosts.filter(p => p.id !== id);
+            updateBadges();
+            renderQueue();
+            showToast('Konten dihapus dari daftar', 'info');
+        }
+
+        function updateBadges() {
+            const count = scheduledPosts.filter(p => p.status === 'scheduled').length;
+            document.getElementById('queue-badge').textContent = count;
+            document.getElementById('mqueue-badge').textContent = count;
+        }
+
+        // Save API Credentials
+        function saveApiConfig() {
+            apiConfig = {
+                fbId: document.getElementById('cfg-fb-id').value.trim(),
+                fbToken: document.getElementById('cfg-fb-token').value.trim(),
+                igId: document.getElementById('cfg-ig-id').value.trim(),
+                igToken: document.getElementById('cfg-ig-token').value.trim(),
+                threadsId: document.getElementById('cfg-threads-id').value.trim(),
+                threadsToken: document.getElementById('cfg-threads-token').value.trim(),
+                liveMode: document.getElementById('cfg-live-mode').checked
+            };
+
+            const pill = document.getElementById('api-status-pill');
+            if (apiConfig.liveMode) {
+                pill.className = 'flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100 transition';
+                pill.innerHTML = '<span class="w-2 h-2 rounded-full bg-emerald-500"></span><span>Live API</span>';
+                showToast('Pengaturan disimpan! Mode Live API aktif.', 'success');
+            } else {
+                pill.className = 'flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium bg-amber-50 text-amber-700 border border-amber-200 hover:bg-amber-100 transition';
+                pill.innerHTML = '<span class="w-2 h-2 rounded-full bg-amber-500 animate-pulse"></span><span>Mode Simulasi</span>';
+                showToast('Pengaturan disimpan dalam Mode Simulasi.', 'info');
+            }
+        }
+    </script>
+</body>
+</html>
