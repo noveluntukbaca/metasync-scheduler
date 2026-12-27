@@ -687,7 +687,44 @@
             }
 
             if (post.platforms.includes('ig')) {
-                logs.push('IG: Gunakan backend/worker untuk 2-step publish');
+                if (!apiConfig.igId || !apiConfig.igToken) {
+                    logs.push('IG: Token/ID kosong');
+                    allOk = false;
+                } else if (!post.mediaUrl || post.mediaUrl.startsWith('blob:')) {
+                    logs.push('IG: Butuh URL media publik (bukan file lokal)');
+                    allOk = false;
+                } else {
+                    try {
+                        const isVideo = /\.(mp4|mov)(\?|$)/i.test(post.mediaUrl);
+                        const cParams = new URLSearchParams({ access_token: apiConfig.igToken, caption: post.caption });
+                        if (isVideo) { cParams.append('media_type', 'REELS'); cParams.append('video_url', post.mediaUrl); }
+                        else { cParams.append('image_url', post.mediaUrl); }
+                        const cRes = await fetch(`https://graph.facebook.com/v21.0/${apiConfig.igId}/media`, { method: 'POST', body: cParams });
+                        const cData = await cRes.json();
+                        if (cData.error) { logs.push(`IG Error: ${cData.error.message}`); allOk = false; }
+                        else {
+                            let ready = !isVideo;
+                            for (let i = 0; i < 30 && !ready; i++) {
+                                await new Promise(r => setTimeout(r, 5000));
+                                const sRes = await fetch(`https://graph.facebook.com/v21.0/${cData.id}?fields=status_code&access_token=${encodeURIComponent(apiConfig.igToken)}`);
+                                const sData = await sRes.json();
+                                if (sData.status_code === 'FINISHED') ready = true;
+                                if (sData.status_code === 'ERROR') break;
+                            }
+                            if (!ready) { logs.push('IG: Media belum siap dipublish'); allOk = false; }
+                            else {
+                                const pParams = new URLSearchParams({ access_token: apiConfig.igToken, creation_id: cData.id });
+                                const pRes = await fetch(`https://graph.facebook.com/v21.0/${apiConfig.igId}/media_publish`, { method: 'POST', body: pParams });
+                                const pData = await pRes.json();
+                                if (pData.error) { logs.push(`IG Error: ${pData.error.message}`); allOk = false; }
+                                else { logs.push(`IG OK (${pData.id})`); }
+                            }
+                        }
+                    } catch (e) {
+                        logs.push('IG: Gagal terhubung (CORS/Jaringan)');
+                        allOk = false;
+                    }
+                }
             }
             if (post.platforms.includes('threads')) {
                 logs.push('Threads: Gunakan backend/worker untuk 2-step publish');
